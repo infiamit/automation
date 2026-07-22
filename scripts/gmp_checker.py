@@ -109,6 +109,22 @@ def get_status_tag(srt_open, srt_close):
             return '<span style="background-color: #ffc107; color: #212529; padding: 2px 6px; border-radius: 10px; font-size: 10px; font-weight: bold;">🟡 UPCOMING</span>'
     return '<span style="background-color: #6c757d; color: #ffffff; padding: 2px 6px; border-radius: 10px; font-size: 10px; font-weight: bold;">⚪ CLOSED</span>'
 
+def get_ipo_sort_key(ipo):
+    gmp_raw = ipo.get("GMP", "")
+    gmp_calc = ipo.get("~gmp_percent_calc", "")
+    gmp_abs, gmp_pct, _ = extract_gmp_info(gmp_raw, gmp_calc)
+    
+    lot_str = ipo.get("Lot", "")
+    est_profit = 0.0
+    try:
+        lot_num = int(lot_str)
+        if gmp_abs > 0 and lot_num > 0:
+            est_profit = gmp_abs * lot_num
+    except ValueError:
+        pass
+        
+    return (est_profit, gmp_pct)
+
 def filter_ipos(ipos):
     filtered = []
     today = datetime.today().date()
@@ -127,6 +143,9 @@ def filter_ipos(ipos):
             filtered.append(ipo)
         elif category == "IPO" and gmp_pct >= 18:
             filtered.append(ipo)
+
+    # Sort filtered IPOs by highest profit per lot and GMP percentage descending
+    filtered.sort(key=get_ipo_sort_key, reverse=True)
 
     return filtered
 
