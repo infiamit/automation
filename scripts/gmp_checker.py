@@ -134,9 +134,9 @@ def filter_ipos(ipos):
         if not close_date or close_date < today:
             continue
 
-        if category == "SME" and gmp_pct >= 60:
+        if category == "SME" and gmp_pct >= 0:
             filtered.append(ipo)
-        elif category == "IPO" and gmp_pct >= 20:
+        elif category == "IPO" and gmp_pct >= 0:
             filtered.append(ipo)
 
     return filtered
