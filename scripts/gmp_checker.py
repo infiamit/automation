@@ -10,6 +10,38 @@ load_dotenv()
 
 GMP_API_URL = "https://webnodejs.investorgain.com/cloud/v2/report/data-read/331/1/7/2026/2026-27/0/all?search=&v=22-18"
 
+
+HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/122.0.0.0 Safari/537.36"
+    ),
+    "Accept": "application/json, text/javascript, */*; q=0.01",
+    "Accept-Language": "en-US,en;q=0.9",
+    "Referer": "https://www.google.com/",
+    "Origin": "https://www.google.com"
+}
+
+def fetch_gmp_data():
+    resp = requests.get(GMP_API_URL, headers=HEADERS, timeout=60)
+
+    # If server returns HTML instead of JSON → bot-block
+    content_type = resp.headers.get("Content-Type", "").lower()
+
+    if "json" not in content_type:
+        print("⚠️ Server did NOT return JSON. Dumping first 300 chars:")
+        print(resp.text[:300])
+        raise ValueError("Blocked or unexpected response returned")
+
+    try:
+        data = resp.json()
+    except json.JSONDecodeError:
+        print("⚠️ JSON decode failed — likely blocked. Dumping first 300 chars:")
+        print(resp.text[:300])
+        raise
+
+    return data.get("reportTableData", [])
 def parse_close_date_iso(close_str_iso):
     try:
         return datetime.strptime(close_str_iso, "%Y-%m-%d").date()
