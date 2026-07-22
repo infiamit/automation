@@ -15,6 +15,7 @@ jobs:
       EMAIL_USER: ${{ secrets.EMAIL_USER }}
       EMAIL_PASSWORD: ${{ secrets.EMAIL_PASSWORD }}
       NOTIFY_EMAILS: ${{ secrets.NOTIFY_EMAILS }}
+      ACTIONS_RUNNER_FORCE_ACTIONS_NODE24: "true"
 
     steps:
       - name: Checkout code
