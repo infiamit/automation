@@ -149,123 +149,175 @@ def filter_ipos(ipos):
 
     return filtered
 
+def render_ipo_card(ipo):
+    category = ipo.get("~IPO_Category", "IPO")
+    name_link = f"https://www.investorgain.com{ipo.get('~urlrewrite_folder_name', '#')}"
+    name = ipo.get("~ipo_name") or unescape(re.sub(r"<.*?>", "", ipo.get("Name", "")))
+    
+    gmp_raw = ipo.get("GMP", "")
+    gmp_calc = ipo.get("~gmp_percent_calc", "")
+    gmp_abs, gmp_pct, trend = extract_gmp_info(gmp_raw, gmp_calc)
+    
+    open_dt = ipo.get("Open", "").split("<")[0].strip()
+    close_dt = ipo.get("Close", "").split("<")[0].strip()
+    price = ipo.get("Price (₹)") or ipo.get("Price", "") or "-"
+    size = unescape(ipo.get("IPO Size", "") or "-")
+    pe = ipo.get("~P/E", "") or "-"
+    sub = ipo.get("Sub", "") or "-"
+    lot_str = ipo.get("Lot", "")
+    rating = parse_rating(ipo.get("Rating", ""))
+    anchor = parse_anchor(ipo.get("Anchor", ""))
+    status_tag = get_status_tag(ipo.get("~Srt_Open", ""), ipo.get("~Srt_Close", ""))
+
+    # Est Profit per Lot calculation
+    profit_str = "-"
+    est_profit = 0.0
+    try:
+        lot_num = int(lot_str)
+        if gmp_abs > 0 and lot_num > 0:
+            est_profit = gmp_abs * lot_num
+            profit_str = f"₹{est_profit:,.0f}"
+    except ValueError:
+        pass
+
+    category_badge_color = "#e2e8f0" if category == "IPO" else "#fef3c7"
+    category_text_color = "#334155" if category == "IPO" else "#92400e"
+    category_label = "Mainboard" if category == "IPO" else "SME"
+
+    card_html = f"""
+    <div style="border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; margin-bottom: 10px; background-color: #ffffff;">
+        <!-- Card Header -->
+        <div style="margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid #f1f5f9;">
+            <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                    <td style="vertical-align: middle;">
+                        <div style="margin-bottom: 4px;">
+                            <a href="{name_link}" target="_blank" style="font-size: 16px; font-weight: 700; color: #1e3c72; text-decoration: none;">{name}</a>
+                            <span style="background-color: {category_badge_color}; color: {category_text_color}; font-size: 10px; padding: 2px 5px; border-radius: 4px; font-weight: 600; margin-left: 4px;">{category_label}</span>
+                        </div>
+                        <div>
+                            {status_tag}
+                        </div>
+                    </td>
+                    <td style="text-align: right; vertical-align: middle; white-space: nowrap; padding-left: 6px;">
+                        <div style="font-size: 10px; color: #64748b; margin-bottom: 2px; font-weight: 600;">Copy Name:</div>
+                        <span style="display: inline-block; font-size: 11px; color: #0f172a; background-color: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 4px; padding: 3px 7px; font-family: monospace; font-weight: 700; user-select: all; -webkit-user-select: all; cursor: pointer;" title="Click or tap to select name">
+                            📋 <code style="user-select: all; -webkit-user-select: all; font-family: monospace; font-weight: 700;">{name}</code>
+                        </span>
+                    </td>
+                </tr>
+            </table>
+        </div>
+
+        <!-- Key Hero Metrics -->
+        <div style="background-color: #f8fafc; border-radius: 6px; padding: 8px 10px; margin: 6px 0; border: 1px solid #edf2f7;">
+            <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                    <td width="50%" style="text-align: left; vertical-align: top;">
+                        <div style="font-size: 10px; color: #64748b; text-transform: uppercase; font-weight: 600;">Est. Profit / Lot</div>
+                        <div style="font-size: 16px; font-weight: 800; color: #16a34a; margin-top: 1px;">{profit_str}</div>
+                        <div style="font-size: 10px; color: #94a3b8;">Lot: {lot_str if lot_str else '-'} shares</div>
+                    </td>
+                    <td width="50%" style="text-align: right; vertical-align: top;">
+                        <div style="font-size: 10px; color: #64748b; text-transform: uppercase; font-weight: 600;">GMP Value</div>
+                        <div style="font-size: 16px; font-weight: 800; color: #2563eb; margin-top: 1px;">+{gmp_pct:.2f}%</div>
+                        <div style="font-size: 10px; color: #64748b;">(₹{gmp_abs:g}/sh)</div>
+                    </td>
+                </tr>
+            </table>
+        </div>
+
+        <!-- Detail Items Table -->
+        <table width="100%" cellpadding="3" cellspacing="0" border="0" style="font-size: 12px; color: #334155; margin-top: 6px;">
+            <tr>
+                <td style="color: #64748b; font-weight: 600; width: 38%;">Issue Price:</td>
+                <td style="font-weight: 600;">₹{price}</td>
+            </tr>
+            <tr>
+                <td style="color: #64748b; font-weight: 600;">Open & Close:</td>
+                <td><b>{open_dt}</b> to <b>{close_dt}</b></td>
+            </tr>
+            <tr>
+                <td style="color: #64748b; font-weight: 600;">Demand Rating:</td>
+                <td>{rating}</td>
+            </tr>
+            <tr>
+                <td style="color: #64748b; font-weight: 600;">Subscription:</td>
+                <td>{sub}</td>
+            </tr>
+            <tr>
+                <td style="color: #64748b; font-weight: 600;">IPO Size:</td>
+                <td>{size}</td>
+            </tr>
+            <tr>
+                <td style="color: #64748b; font-weight: 600;">Anchor Backing:</td>
+                <td>{anchor}</td>
+            </tr>
+            {"<tr><td style='color: #64748b; font-weight: 600;'>GMP Range:</td><td>" + trend + "</td></tr>" if trend else ""}
+        </table>
+
+        <!-- Button CTA -->
+        <div style="margin-top: 8px;">
+            <a href="{name_link}" target="_blank" style="display: block; text-align: center; background-color: #2563eb; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 12px; padding: 7px 10px; border-radius: 5px;">View Full Details on InvestorGain ➔</a>
+        </div>
+    </div>
+    """
+    return card_html, est_profit, gmp_pct, name
+
 def format_as_html_table(ipos):
     if not ipos:
         return ""
 
-    cards_html = ""
+    mainboard_ipos = [ipo for ipo in ipos if ipo.get("~IPO_Category", "") != "SME"]
+    sme_ipos = [ipo for ipo in ipos if ipo.get("~IPO_Category", "") == "SME"]
+
     top_pick_name = ""
     max_gmp_pct = -1.0
     max_profit = 0.0
 
-    for ipo in ipos:
-        category = ipo.get("~IPO_Category", "IPO")
-        name_link = f"https://www.investorgain.com{ipo.get('~urlrewrite_folder_name', '#')}"
-        name = ipo.get("~ipo_name") or unescape(re.sub(r"<.*?>", "", ipo.get("Name", "")))
-        
-        gmp_raw = ipo.get("GMP", "")
-        gmp_calc = ipo.get("~gmp_percent_calc", "")
-        gmp_abs, gmp_pct, trend = extract_gmp_info(gmp_raw, gmp_calc)
-        
-        open_dt = ipo.get("Open", "").split("<")[0].strip()
-        close_dt = ipo.get("Close", "").split("<")[0].strip()
-        price = ipo.get("Price (₹)") or ipo.get("Price", "") or "-"
-        size = unescape(ipo.get("IPO Size", "") or "-")
-        pe = ipo.get("~P/E", "") or "-"
-        sub = ipo.get("Sub", "") or "-"
-        lot_str = ipo.get("Lot", "")
-        rating = parse_rating(ipo.get("Rating", ""))
-        anchor = parse_anchor(ipo.get("Anchor", ""))
-        status_tag = get_status_tag(ipo.get("~Srt_Open", ""), ipo.get("~Srt_Close", ""))
-
-        # Est Profit per Lot calculation
-        profit_str = "-"
-        try:
-            lot_num = int(lot_str)
-            if gmp_abs > 0 and lot_num > 0:
-                est_profit = gmp_abs * lot_num
-                profit_str = f"₹{est_profit:,.0f}"
-                if est_profit > max_profit:
-                    max_profit = est_profit
-        except ValueError:
-            pass
-
+    mainboard_cards_html = ""
+    for ipo in mainboard_ipos:
+        card_html, est_profit, gmp_pct, name = render_ipo_card(ipo)
+        mainboard_cards_html += card_html
+        if est_profit > max_profit:
+            max_profit = est_profit
         if gmp_pct > max_gmp_pct:
             max_gmp_pct = gmp_pct
             top_pick_name = name
 
-        cards_html += f"""
-        <div style="border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; margin-bottom: 10px; background-color: #ffffff;">
-            <!-- Card Header -->
-            <div style="margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid #f1f5f9;">
-                <div style="margin-bottom: 4px;">
-                    <a href="{name_link}" target="_blank" style="font-size: 16px; font-weight: 700; color: #1e3c72; text-decoration: none;">{name}</a>
-                    <span style="background-color: #e2e8f0; color: #334155; font-size: 10px; padding: 2px 5px; border-radius: 4px; font-weight: 600; margin-left: 4px;">{category}</span>
-                </div>
-                <div style="margin-top: 4px;">
-                    {status_tag}
-                </div>
-            </div>
+    sme_cards_html = ""
+    for ipo in sme_ipos:
+        card_html, est_profit, gmp_pct, name = render_ipo_card(ipo)
+        sme_cards_html += card_html
+        if est_profit > max_profit:
+            max_profit = est_profit
+        if gmp_pct > max_gmp_pct:
+            max_gmp_pct = gmp_pct
+            top_pick_name = name
 
-            <!-- Key Hero Metrics -->
-            <div style="background-color: #f8fafc; border-radius: 6px; padding: 8px 10px; margin: 6px 0; border: 1px solid #edf2f7;">
-                <table width="100%" cellpadding="0" cellspacing="0" border="0">
-                    <tr>
-                        <td width="50%" style="text-align: left; vertical-align: top;">
-                            <div style="font-size: 10px; color: #64748b; text-transform: uppercase; font-weight: 600;">Est. Profit / Lot</div>
-                            <div style="font-size: 16px; font-weight: 800; color: #16a34a; margin-top: 1px;">{profit_str}</div>
-                            <div style="font-size: 10px; color: #94a3b8;">Lot: {lot_str if lot_str else '-'} shares</div>
-                        </td>
-                        <td width="50%" style="text-align: right; vertical-align: top;">
-                            <div style="font-size: 10px; color: #64748b; text-transform: uppercase; font-weight: 600;">GMP Value</div>
-                            <div style="font-size: 16px; font-weight: 800; color: #2563eb; margin-top: 1px;">+{gmp_pct:.2f}%</div>
-                            <div style="font-size: 10px; color: #64748b;">(₹{gmp_abs:g}/sh)</div>
-                        </td>
-                    </tr>
-                </table>
-            </div>
+    content_sections_html = ""
 
-            <!-- Detail Items Table -->
-            <table width="100%" cellpadding="3" cellspacing="0" border="0" style="font-size: 12px; color: #334155; margin-top: 6px;">
-                <tr>
-                    <td style="color: #64748b; font-weight: 600; width: 38%;">Issue Price:</td>
-                    <td style="font-weight: 600;">₹{price}</td>
-                </tr>
-                <tr>
-                    <td style="color: #64748b; font-weight: 600;">Open & Close:</td>
-                    <td><b>{open_dt}</b> to <b>{close_dt}</b></td>
-                </tr>
-                <tr>
-                    <td style="color: #64748b; font-weight: 600;">Demand Rating:</td>
-                    <td>{rating}</td>
-                </tr>
-                <tr>
-                    <td style="color: #64748b; font-weight: 600;">Subscription:</td>
-                    <td>{sub}</td>
-                </tr>
-                <tr>
-                    <td style="color: #64748b; font-weight: 600;">IPO Size:</td>
-                    <td>{size}</td>
-                </tr>
-                <tr>
-                    <td style="color: #64748b; font-weight: 600;">Anchor Backing:</td>
-                    <td>{anchor}</td>
-                </tr>
-                {"<tr><td style='color: #64748b; font-weight: 600;'>GMP Range:</td><td>" + trend + "</td></tr>" if trend else ""}
-            </table>
-
-            <!-- Button CTA -->
-            <div style="margin-top: 8px;">
-                <a href="{name_link}" target="_blank" style="display: block; text-align: center; background-color: #2563eb; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 12px; padding: 7px 10px; border-radius: 5px;">View Full Details on InvestorGain ➔</a>
-            </div>
+    if mainboard_ipos:
+        content_sections_html += f"""
+        <div style="margin-top: 14px; margin-bottom: 8px; padding-bottom: 4px; border-bottom: 2px solid #1e3c72;">
+            <span style="font-size: 14px; font-weight: 800; color: #1e3c72; text-transform: uppercase; letter-spacing: 0.5px;">🏢 Mainboard IPOs ({len(mainboard_ipos)})</span>
         </div>
+        {mainboard_cards_html}
+        """
+
+    if sme_ipos:
+        content_sections_html += f"""
+        <div style="margin-top: 18px; margin-bottom: 8px; padding-bottom: 4px; border-bottom: 2px solid #d97706;">
+            <span style="font-size: 14px; font-weight: 800; color: #92400e; text-transform: uppercase; letter-spacing: 0.5px;">🚀 SME IPOs ({len(sme_ipos)})</span>
+        </div>
+        {sme_cards_html}
         """
 
     summary_box = f"""
     <div style="background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%); color: #ffffff; padding: 12px 14px; border-radius: 8px; margin-bottom: 12px;">
         <div style="font-size: 16px; font-weight: 700; margin-bottom: 6px;">🚀 High GMP Alert Summary</div>
         <div style="font-size: 12px; opacity: 0.95; line-height: 1.4;">
-            • <b>Total Hot Opportunities:</b> {len(ipos)}<br/>
+            • <b>Total Opportunities:</b> {len(ipos)} (Mainboard: {len(mainboard_ipos)}, SME: {len(sme_ipos)})<br/>
             • <b>Top Gain Pick:</b> {top_pick_name} (+{max_gmp_pct:.1f}%)<br/>
             {"• <b>Max Est. Profit / Lot:</b> ₹" + f"{max_profit:,.0f}" if max_profit > 0 else ""}
         </div>
@@ -282,7 +334,7 @@ def format_as_html_table(ipos):
         <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; padding: 10px 8px; border-radius: 8px;">
             {summary_box}
             <div style="font-size: 11px; color: #64748b; margin-bottom: 10px; text-align: right;">Updated on {datetime.today().strftime('%d-%b-%Y')}</div>
-            {cards_html}
+            {content_sections_html}
             <div style="text-align: center; font-size: 10px; color: #94a3b8; margin-top: 12px;">
                 Automated Alert System • Data sourced from InvestorGain
             </div>
