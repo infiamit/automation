@@ -5,9 +5,17 @@ import os
 import re
 import uuid
 from html import unescape
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
 from dotenv import load_dotenv
 load_dotenv()
+
+IST = timezone(timedelta(hours=5, minutes=30), name="IST")
+
+def get_ist_now():
+    return datetime.now(IST)
+
+def get_ist_today():
+    return datetime.now(IST).date()
 
 GMP_API_URL = "https://webnodejs.investorgain.com/cloud/v2/report/data-read/331/1/7/2026/2026-27/0/all?search=&v=22-18"
 
@@ -97,7 +105,7 @@ def parse_anchor(anchor_html):
     return "-"
 
 def get_status_tag(srt_open, srt_close):
-    today = datetime.today().date()
+    today = get_ist_today()
     open_date = parse_close_date_iso(srt_open)
     close_date = parse_close_date_iso(srt_close)
     
@@ -117,7 +125,7 @@ def get_ipo_sort_key(ipo):
     2. Upcoming IPOs next (rank 1), sorted by nearest opening date ascending (~Srt_Open).
     3. Tie-breaker: Highest GMP % descending, then highest profit per lot descending.
     """
-    today = datetime.today().date()
+    today = get_ist_today()
     open_date = parse_close_date_iso(ipo.get("~Srt_Open", "")) or datetime.max.date()
     close_date = parse_close_date_iso(ipo.get("~Srt_Close", "")) or datetime.max.date()
     
@@ -146,7 +154,7 @@ def get_ipo_sort_key(ipo):
 
 def filter_ipos(ipos):
     filtered = []
-    today = datetime.today().date()
+    today = get_ist_today()
 
     for ipo in ipos:
         category = ipo.get("~IPO_Category", "")
@@ -209,10 +217,10 @@ def render_ipo_card(ipo):
     dates_display = f"{open_dt} – {close_dt}" if open_dt and close_dt else (open_dt or close_dt or "-")
 
     card_html = f"""
-    <div style="border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; margin-bottom: 12px; background-color: #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
+    <div class="card" style="border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px 8px; margin-bottom: 10px; background-color: #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
         <!-- Card Header: Selectable Name + Category Badge + (Status / Dates / Rating) Row -->
         <div style="margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid #f1f5f9;">
-            <div style="font-size: 16px; font-weight: 700; color: #1e3c72; user-select: all; -webkit-user-select: all; cursor: text; margin-bottom: 6px; line-height: 1.3;">
+            <div style="font-size: 15px; font-weight: 700; color: #1e3c72; user-select: all; -webkit-user-select: all; cursor: text; margin-bottom: 6px; line-height: 1.3;">
                 {name}
                 <span style="background-color: {category_badge_bg}; color: {category_badge_color}; font-size: 10px; padding: 2px 6px; border-radius: 4px; font-weight: 600; vertical-align: middle; margin-left: 4px; display: inline-block;">{category_label}</span>
             </div>
@@ -220,9 +228,9 @@ def render_ipo_card(ipo):
                 <tr>
                     <td style="text-align: left; vertical-align: middle;">
                         {status_tag}
-                        <span style="font-size: 12px; color: #475569; font-weight: 600; margin-left: 6px; vertical-align: middle;">📅 {dates_display}</span>
+                        <span style="font-size: 11px; color: #475569; font-weight: 600; margin-left: 4px; vertical-align: middle;">📅 {dates_display}</span>
                     </td>
-                    <td style="text-align: right; vertical-align: middle; white-space: nowrap; font-size: 13px;">
+                    <td style="text-align: right; vertical-align: middle; white-space: nowrap; font-size: 12px;">
                         {rating}
                     </td>
                 </tr>
@@ -230,7 +238,7 @@ def render_ipo_card(ipo):
         </div>
 
         <!-- Key Hero Metrics -->
-        <div style="background-color: #f8fafc; border-radius: 6px; padding: 8px 12px; margin: 8px 0; border: 1px solid #edf2f7;">
+        <div style="background-color: #f8fafc; border-radius: 6px; padding: 8px 10px; margin: 6px 0; border: 1px solid #edf2f7;">
             <table width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
                     <td width="50%" style="text-align: left; vertical-align: top;">
@@ -273,8 +281,8 @@ def render_ipo_card(ipo):
         </table>
 
         <!-- Button CTA -->
-        <div style="margin-top: 10px;">
-            <a href="{name_link}" target="_blank" style="display: block; text-align: center; background-color: #2563eb; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 12px; padding: 8px 10px; border-radius: 5px;">View Full Details on InvestorGain ➔</a>
+        <div style="margin-top: 8px;">
+            <a href="{name_link}" target="_blank" style="display: block; text-align: center; background-color: #2563eb; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 12px; padding: 7px 10px; border-radius: 5px;">View Full Details on InvestorGain ➔</a>
         </div>
     </div>
     """
@@ -345,13 +353,13 @@ def format_as_html_table(ipos):
         {sme_cards_html}
         """
 
-    now_dt = datetime.now()
-    now_formatted = now_dt.strftime("%d-%b-%Y %I:%M %p")
+    now_dt = get_ist_now()
+    now_formatted = now_dt.strftime("%d-%b-%Y %I:%M %p IST")
     unique_ref = uuid.uuid4().hex[:8]
 
     summary_box = f"""
-    <div style="background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%); color: #ffffff; padding: 14px 16px; border-radius: 8px; margin-bottom: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.08);">
-        <div style="font-size: 16px; font-weight: 700; margin-bottom: 6px;">🚀 High GMP Alert Summary</div>
+    <div class="summary-box" style="background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%); color: #ffffff; padding: 12px 12px; border-radius: 6px; margin-bottom: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.08);">
+        <div style="font-size: 15px; font-weight: 700; margin-bottom: 6px;">🚀 High GMP Alert Summary</div>
         <div style="font-size: 12px; opacity: 0.95; line-height: 1.5;">
             • <b>Total Opportunities:</b> {len(ipos)} (Mainboard: {len(mainboard_ipos)}, SME: {len(sme_ipos)})<br/>
             • <b>Top Gain Pick:</b> {top_pick_name} (+{max_gmp_pct:.1f}%)<br/>
@@ -366,17 +374,42 @@ def format_as_html_table(ipos):
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>High GMP IPO Alert</title>
+    <style>
+        body {{
+            margin: 0;
+            padding: 0;
+            -webkit-text-size-adjust: 100%;
+            -ms-text-size-adjust: 100%;
+        }}
+        @media only screen and (max-width: 600px) {{
+            .email-container {{
+                padding: 4px 2px !important;
+                border-radius: 0px !important;
+                border-left: none !important;
+                border-right: none !important;
+            }}
+            .card {{
+                padding: 10px 8px !important;
+                margin-bottom: 8px !important;
+            }}
+            .summary-box {{
+                padding: 10px 10px !important;
+                margin-bottom: 8px !important;
+                border-radius: 6px !important;
+            }}
+        }}
+    </style>
 </head>
-<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background-color: #f4f6f9; margin: 0; padding: 6px;">
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background-color: #f4f6f9; margin: 0; padding: 0;">
     <!-- Anti-clipping preheader & unique token to prevent Gmail conversation threading fold -->
     <div style="display: none; max-height: 0px; overflow: hidden; font-size: 1px; line-height: 1px; color: #ffffff; opacity: 0;">
         High GMP IPO Alert: {top_pick_name} (+{max_gmp_pct:.1f}%) • {len(ipos)} opportunities • Updated {now_formatted} • Ref #{unique_ref}
         &zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;
     </div>
 
-    <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; padding: 12px 10px; border-radius: 8px; border: 1px solid #e2e8f0;">
+    <div class="email-container" style="max-width: 600px; margin: 0 auto; background-color: #ffffff; padding: 8px 4px; border: 1px solid #e2e8f0; border-radius: 6px;">
         {summary_box}
-        <div style="font-size: 11px; color: #64748b; margin-bottom: 10px; text-align: right;">Updated on {now_formatted}</div>
+        <div style="font-size: 11px; color: #64748b; margin-bottom: 8px; text-align: right;">Updated on {now_formatted}</div>
         {content_sections_html}
         <div style="text-align: center; font-size: 10px; color: #94a3b8; margin-top: 14px; padding-top: 8px; border-top: 1px solid #f1f5f9;">
             Automated Alert System • Data sourced from InvestorGain • Ref: {unique_ref}
@@ -398,8 +431,8 @@ def main():
     html_body = format_as_html_table(filtered_ipos)
 
     recipients = os.environ.get("NOTIFY_EMAILS", "")
-    now_str = datetime.now().strftime('%d-%b-%Y • %I:%M %p')
-    subject = f"🚨 High GMP IPO Alert - {now_str}"
+    now_date_str = get_ist_now().strftime('%d-%b-%Y')
+    subject = f"🚨 High GMP IPO Alert - {now_date_str}"
 
     if recipients:
         to_emails = [email.strip() for email in recipients.split(",")]
