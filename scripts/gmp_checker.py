@@ -316,11 +316,86 @@ def fetch_ipo_rhp_context(ipo):
         pass
     return ""
 
+def filter_normal_dilution_flags(flags):
+    """
+    Removes false-positive flags that treat standard, legally mandated post-IPO promoter
+    holding reduction (SEBI 75% max cap / MPS) as a negative point.
+    Preserves genuine governance concerns (e.g. pledges, complete exit, <25% skin-in-the-game,
+    100% OFS cash-out, or regulatory litigations).
+    """
+    if not flags:
+        return flags
+
+    real_concerns = [
+        "pledg", "litigat", "fraud", "court", "sebi", "dispute", "defaulter",
+        "investigat", "penalty", "exit", "skin in the game", "negligible",
+        "token", "below 20%", "below 25%", "below 30%", "100% ofs", "purely ofs",
+        "unrelated", "siphoning", "related party", "criminal"
+    ]
+
+    dilution_patterns = [
+        r"promoter\s+(?:holding|stake|shareholding)\s+(?:will\s+)?(?:reduce|decrease|fall|dilut|drop)",
+        r"(?:dilution|reduction)\s+(?:of|in)\s+promoter\s+(?:holding|stake|shareholding)",
+        r"post-?(?:ipo|issue)\s+promoter\s+(?:holding|stake)\s+(?:dilution|reduction|decrease|drop)",
+        r"pre-?ipo\s+promoter\s+holding\s+.*?\s+dilut",
+        r"share\s+dilution\s+post-?(?:ipo|issue)",
+        r"promoter\s+(?:stake\s+)?dilution",
+    ]
+
+    def is_benign_dilution(line):
+        low = str(line).lower()
+        if any(c in low for c in real_concerns):
+            return False
+        return any(re.search(pat, low) for pat in dilution_patterns)
+
+    if isinstance(flags, list):
+        cleaned = [f for f in flags if not is_benign_dilution(f)]
+        return cleaned if cleaned else ["No abnormal promoter exit or governance red flags noted."]
+    elif isinstance(flags, str):
+        lines = flags.split("\n")
+        cleaned = [l for l in lines if not is_benign_dilution(l)]
+        non_empty = [c for c in cleaned if c.strip()]
+        return "\n".join(cleaned) if non_empty else "No abnormal promoter exit or governance red flags noted."
+    elif isinstance(flags, dict):
+        cleaned_dict = {}
+        for k, v in flags.items():
+            if not is_benign_dilution(f"{k} {v}"):
+                cleaned_dict[k] = v
+        return cleaned_dict if cleaned_dict else {"governance": "No abnormal promoter exit or governance red flags noted."}
+    return flags
+
+def filter_normal_dilution_from_text(text):
+    """
+    Cleans incidental mentions of routine promoter dilution from call_reason text,
+    unless genuine red flags (pledges, litigation) are present.
+    """
+    if not text or not isinstance(text, str):
+        return text
+    real_concerns = [
+        "pledg", "litigat", "fraud", "court", "sebi", "dispute", "defaulter",
+        "investigat", "penalty", "exit", "skin in the game", "negligible",
+        "token", "below 20%", "below 25%", "below 30%", "100% ofs", "purely ofs",
+        "unrelated", "siphoning", "related party", "criminal"
+    ]
+    if any(c in text.lower() for c in real_concerns):
+        return text
+    cleaned = re.sub(
+        r"(?:,\s*)?(?:and\s+)?(?:significant\s+|post-ipo\s+|high\s+|routine\s+|normal\s+)?(?:promoter\s+(?:holding|stake|shareholding)\s+(?:reduction|dilution|decrease)|share\s+dilution\s+post-?ipo)[,\s]*",
+        " ",
+        text,
+        flags=re.IGNORECASE
+    ).strip()
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    cleaned = re.sub(r"\s+\.", ".", cleaned)
+    cleaned = re.sub(r",\s*\.", ".", cleaned)
+    cleaned = re.sub(r"\band\s*\.", ".", cleaned)
+    return cleaned if len(cleaned) > 5 else text
+
 def fetch_ai_forensic_analysis(ipo, api_key, model="gemini-3.5-flash-lite", max_retries=2):
     """
     Fetches forensic insights using Gemini with live RHP financial filing tables and GMP momentum.
-    Focuses strictly on forensic audits and red flags:
-    - Promoter integrity, share dilution, objects of issue (OFS vs Fresh, debt repayment vs expansion)
+    Focuses strictly on forensic audits and genuine red flags:
+    - Promoter integrity, skin-in-the-game vs aggressive exit (excluding standard MPS dilution), objects of issue (OFS vs Fresh, debt repayment vs expansion)
     - 3-year trend in Borrowings/Debt vs PAT growth, EBITDA margin, and cash generation
     - Valuation vs listed peers (P/E, P/BV)
     - Day-wise GMP velocity (surging vs cooling falling knife)
@@ -361,18 +436,27 @@ Conduct an objective forensic review for: "{name} IPO" (Current GMP: ~{gmp_pct:.
 
 {context_block}
 
-Analyze the data with a forensic lens:
-1. Forensic & Governance: Promoter background/stake, share dilution, use of proceeds (OFS vs Fresh, debt repayment vs expansion).
+Analyze the data with a strict forensic lens:
+1. Forensic & Governance: Promoter background/integrity, issue structure (OFS vs Fresh), and use of proceeds (debt repayment vs capex/expansion).
+   ⚠️ CRITICAL REGULATORY & MARKET CONTEXT ON PROMOTER HOLDING:
+   - In India, SEBI Minimum Public Shareholding (MPS) regulations legally cap post-listing promoter holding at 75% (minimum 25% public float required).
+   - Any IPO (whether via Fresh Issue dilution or Offer for Sale) mathematically and legally MUST reduce the promoter holding percentage.
+   - Standard post-IPO promoter stake reduction or routine issue dilution is completely normal, expected, and legally mandated. NEVER treat normal promoter dilution or stake decrease as a negative point, risk, or red flag.
+   - ONLY highlight promoter holding if there is a genuine governance concern, such as:
+     * Promoters dumping stake leaving negligible skin-in-the-game (e.g. post-issue holding falling below 25-30% or near-total promoter exit).
+     * High promoter share pledging (>15-20%).
+     * 100% OFS exit with ₹0 fresh growth capital entering the company.
+     * SEBI regulatory debarment, fraud, or material litigations against promoters.
 2. Financial Health: 3-year trend in Borrowings/Debt vs PAT growth, EBITDA margin, and cash generation.
 3. Valuation & Peers: Pre/Post IPO P/E, Price to Book, and comparison with industry peers.
 4. Trend & Demand Velocity: Factor in recent GMP momentum ({gmp_trend['summary'] if gmp_trend else 'N/A'}) — is grey market demand accelerating, steady, or is it a cooling falling knife?
-5. Final Call: Make an unequivocal call for an investor evaluating listing gain vs fundamental risk: either "APPLY" or "DO MORE RESEARCH" with a sharp, 1-sentence verdict.
+5. Final Call: Make an unequivocal call for an investor evaluating listing gain vs fundamental risk: either "APPLY" or "DO MORE RESEARCH" with a sharp, 1-sentence verdict. (DO NOT cite routine promoter dilution as a negative factor).
 
 Return pure JSON with this exact structure:
 {{
   "call": "APPLY" or "DO MORE RESEARCH",
   "call_reason": "One concise sentence giving the core reason for the call.",
-  "forensic_flags": "2-3 concise bullet points on promoter, dilution, debt repayment objects, or red flags.",
+  "forensic_flags": "2-3 concise bullet points on governance, OFS vs Fresh balance, debt repayment objects, or genuine red flags (DO NOT list normal promoter stake dilution as a negative).",
   "financial_check": "2 concise bullet points on debt trend, borrowing increase, and profit trajectory.",
   "valuation_peer_comparison": "1-2 concise sentences analyzing post-IPO P/E and valuation reasonableness."
 }}"""
@@ -425,6 +509,11 @@ Return pure JSON with this exact structure:
 
             data = json.loads(cleaned.strip())
             if isinstance(data, dict):
+                # Clean false-positive flags that treat standard SEBI dilution as a negative
+                if "forensic_flags" in data:
+                    data["forensic_flags"] = filter_normal_dilution_flags(data["forensic_flags"])
+                if "call_reason" in data and isinstance(data["call_reason"], str):
+                    data["call_reason"] = filter_normal_dilution_from_text(data["call_reason"])
                 print(f"✅ AI forensic review complete for '{name}': Call = {data.get('call')}")
                 return data
         except json.JSONDecodeError:
